@@ -312,6 +312,15 @@
        same blend) is exposed on the returned world object so organisms.js
        can gate nocturnal behaviour (see NIGHT_* consts there). */
     var DAY_CYCLE_SECS = 300;      // one full day+night every 5 minutes
+    // Jumping the clock is done with an OFFSET rather than by rewriting simTime,
+    // because simTime also drives grass wind, gait phases and yawns — moving it
+    // would make every animation in the sim jump at the same instant. Only the
+    // sky/sun/moon read this offset.
+    var dayOffset = 0, lastSimT = 0;
+    function setDayPhase(f) {
+      var want = ((f % 1) + 1) % 1 * DAY_CYCLE_SECS;
+      dayOffset = want - (lastSimT % DAY_CYCLE_SECS);
+    }
     var ORBIT_R = 160, ORBIT_H = 130, ORBIT_BASE_Y = 15, ORBIT_Z = 70;
 
     /* WET/DRY SEASON — much slower than the day/night cycle (a "season" is
@@ -880,10 +889,41 @@
       var bc = activeFires[best];
       return { x: bc.x, z: bc.z, dist: Math.sqrt(bd) };
     }
+    // centroid of the ACTIVE burning cells — the middle of the LIVE front, which
+    // walks downwind as the cells behind it char out. A camera that wants to see
+    // flame must frame this, not the ignition cell: that cell is black char
+    // FIRE_BURN_SECS after the strike and stays black for FIRE_CHAR_SECS.
+    function fireCentre() {
+      if (!fireActiveFlag || !activeFires.length) return null;
+      var x = 0, z = 0;
+      for (var i = 0; i < activeFires.length; i++) { x += activeFires[i].x; z += activeFires[i].z; }
+      return { x: x / activeFires.length, z: z / activeFires.length, count: activeFires.length };
+    }
+    // nearest patch with enough fuel to catch — lets a caller start a fire WHERE
+    // it wants one instead of anywhere on the plain.
+    function nearestFuelPatch(x, z) {
+      var best = null, bd = Infinity;
+      for (var i = 0; i < patches.length; i++) {
+        var p = patches[i];
+        if (p.biomass < FIRE_FUEL_MIN || p.burning || p.burnedT > 0 || p.flushT > 0) continue;
+        var dx = p.x - x, dz = p.z - z, d = dx * dx + dz * dz;
+        if (d < bd) { bd = d; best = p; }
+      }
+      return best;
+    }
     // FROZEN API: force an event to start NOW, bypassing the season gate.
-    function trigger(kind) {
-      if (kind === 'rain' || kind === 'dust') wxStart(kind);   // wxStart itself is ungated (the gate lives only in the random roll)
-      else if (kind === 'fire') igniteFire();
+    // secs (optional) — force this event's length instead of the random 25-45s
+    // window. The cinematic needs a weather beat to fit its shot, and 'clear'
+    // ends whatever is running so the next beat starts from a clean sky.
+    function trigger(kind, secs) {
+      if (kind === 'rain' || kind === 'dust') {
+        wxStart(kind);
+        if (typeof secs === 'number' && secs > 0) wxDuration = secs;
+      } else if (kind === 'fire') igniteFire();
+      else if (kind === 'clear') {
+        weatherState = 'clear';
+        wxGap = WX_GAP_MIN + Math.random() * (WX_GAP_MAX - WX_GAP_MIN);
+      }
     }
 
     // advance the burning front: age each cell, spread while under the caps, then
@@ -977,8 +1017,11 @@
       weather: 'clear',      // live — 'clear' | 'rain' | 'dust' (transient season-gated events)
       intensity: 0,          // live — 0..1 weather-event intensity, ramps up at onset / down at end
       fireActive: false,     // live — true while any bushfire cell is burning (organisms.js reads this)
-      trigger: trigger,      // (kind) 'rain'|'dust'|'fire' — force that event to START NOW, bypassing the season gate
+      trigger: trigger,      // (kind, secs?) 'rain'|'dust'|'fire'|'clear' — force that event NOW, bypassing the season gate; secs overrides the random event length
+      setDayPhase: setDayPhase,   // (0..1) jump the time of day — 0 midnight, .25 dawn, .5 noon, .75 dusk. Shifts an OFFSET, so simTime itself (and every animation keyed off it) is untouched.
       nearestFire: nearestFire,   // (x,z) -> {x,z,dist} of the nearest ACTIVE burning cell, or null when nothing is burning
+      fireCentre: fireCentre,     // () -> {x,z,count} centre of the live burning front, or null — this is what a camera should frame
+      igniteFireAt: function (x, z) { return igniteFire(nearestFuelPatch(x, z)); },  // start a fire at the nearest fuelled patch to (x,z); no-op while one already burns
       update: function (dt, t, cam) {
         if (grassMat.userData.shader) grassMat.userData.shader.uniforms.uTime.value = t;
         var arr = dGeo.attributes.position.array;
@@ -990,7 +1033,8 @@
         dGeo.attributes.position.needsUpdate = true;
 
         // --- day/night cycle: blend the 4 keyframes, orbit sun+moon opposite each other ---
-        var cyclePos = t % DAY_CYCLE_SECS;
+        lastSimT = t;
+        var cyclePos = (t + dayOffset) % DAY_CYCLE_SECS;
         if (cyclePos < 0) cyclePos += DAY_CYCLE_SECS;     // defensive: t should never go negative, but mod of a negative in JS can
         var phase = cyclePos / DAY_CYCLE_SECS;
         var bl = dayBlend(phase);

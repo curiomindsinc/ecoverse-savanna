@@ -91,6 +91,23 @@
   CameraRig.prototype.update = function (dt) {
     var k = this.keys;
 
+    // While the cinematic is running it owns the camera outright: the shot list
+    // writes target/yaw/pitch/dist every frame, so a stray WASD press or drag
+    // would fight it. Mouse/touch handlers still run (they are bound once at
+    // construction) but their writes are overwritten on the next frame anyway;
+    // this is what stops the keyboard from dragging the look-at point away.
+    if (this.locked) {
+      var lcp = Math.cos(this.pitch), lsp = Math.sin(this.pitch);
+      this.camera.position.set(
+        this.target.x + this.dist * lcp * Math.sin(this.yaw),
+        this.target.y + this.dist * lsp,
+        this.target.z + this.dist * lcp * Math.cos(this.yaw)
+      );
+      if (this.camera.position.y < 1.5) this.camera.position.y = 1.5;
+      this.camera.lookAt(this.target);
+      return;
+    }
+
     // WASD moves the look-at point on the sea floor plane
     var move = 42 * dt * (this.dist / 85 + 0.4);
     var fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);   // camera forward on XZ

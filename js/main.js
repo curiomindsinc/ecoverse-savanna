@@ -21,6 +21,7 @@
 
   UI.init({ rig: rig, organisms: organisms, camera: camera, scene: scene, world: world });
   if (window.HuntDemo) HuntDemo.init({ scene: scene, world: world, rig: rig, organisms: organisms });
+  if (window.Cinematic) Cinematic.init({ scene: scene, world: world, rig: rig, organisms: organisms, camera: camera });
   if (window.SFX && SFX.initCalls) SFX.initCalls({ organisms: organisms, camera: camera, world: world });
 
   window.addEventListener('resize', function () {
@@ -50,6 +51,11 @@
       if (window.SFX && SFX.update) SFX.update(dt);
     }
     if (window.HuntDemo) HuntDemo.update(dt, realT);
+    // Deliberately OUTSIDE the `paused` guard and BEFORE rig.update: the
+    // cinematic never freezes the world (the fire has to really spread and the
+    // herds have to really run), and it writes the camera pose the rig then
+    // renders from on the same frame.
+    if (window.Cinematic) Cinematic.update(dt);
     rig.update(dt);
     UI.updateHover();
 
