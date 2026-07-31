@@ -20,6 +20,7 @@
   <!-- top-right round buttons -->
   <div id="topright">
     <button id="btn-sound" class="round-btn" title="Mute / unmute ambient sound">🔊</button>
+    <button id="btn-cinematic" class="round-btn" title="Film trailer — a guided tour, ending with all three weather events">🎬</button>
     <button id="btn-huntdemo" class="round-btn" title="See hunt in action">🎯</button>
     <button id="btn-weather" class="round-btn" title="Trigger weather">🌦</button>
     <button id="btn-population" class="round-btn" title="Population tracker">📊</button>
@@ -127,6 +128,19 @@
   <!-- toast -->
   <div id="toast" class="hidden"></div>
 
+  <!-- cinematic ("film trailer") overlay: letterbox bars, timecode, caption,
+       skip. Purely chrome — the sim keeps running live underneath. -->
+  <div id="cine-overlay" class="hidden">
+    <div class="cine-bar top"></div>
+    <div class="cine-bar bottom"></div>
+    <div id="cine-time"><i class="cine-dot"></i><span>0:00 / 1:28</span></div>
+    <div id="cine-caption">
+      <div id="cine-cap"></div>
+      <div id="cine-sub"></div>
+    </div>
+    <button id="cine-skip">Skip ✕</button>
+  </div>
+
   <!-- classic scripts, no modules, no build step — double-click to run -->
   <script src="vendor/three.min.js"></script>
   <script src="js/voxel.js"></script>
@@ -139,6 +153,7 @@
   <script src="js/foodweb.js"></script>
   <script src="js/population.js"></script>
   <script src="js/huntdemo.js"></script>
+  <script src="js/cinematic.js"></script>
   <script src="js/intro.js"></script>
   <script src="js/main.js"></script>
 
